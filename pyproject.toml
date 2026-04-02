@@ -1,0 +1,19 @@
+[project]
+name = "poc-rag"
+version = "0.1.0"
+description = "RAG chatbot POC for cultural event recommendations"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "faiss-cpu>=1.13.2",
+    "langchain>=1.2.14",
+    "langchain-community>=0.4.1",
+    "langchain-mistralai>=1.1.2",
+    "langchain-text-splitters>=1.1.1",
+    "mistralai>=2.2.0",
+    "pandas>=3.0.2",
+    "pytest>=9.0.2",
+    "python-dotenv>=1.2.2",
+    "requests>=2.33.1",
+    "tqdm>=4.67.3",
+]
