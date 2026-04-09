@@ -30,9 +30,12 @@ COLUMNS_CONTENT = [
     "conditions_fr",
     "daterange_fr",
     "location_name",
+    "location_address",
+    "location_postalcode",
     "location_city",
     "keywords_fr",
     "canonicalurl",
+    "registration"
 ]
 
 # Columns used as metadata for filtering
@@ -40,7 +43,7 @@ COLUMNS_METADATA = [
     "uid",
     "location_city",
     "location_department",
-    "location_coordinates",
+    "location_coordinates", # flatened into latitude and longitude during cleaning
     "firstdate_begin",
     "lastdate_end",
     "status",
