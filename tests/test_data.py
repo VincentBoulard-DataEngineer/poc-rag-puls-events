@@ -1,14 +1,10 @@
 """
 Tests for preprocessed event data.
 
-These tests must be run shortly after data fetching (fetch_events.py) and preprocessing (clean_events.py)
-to ensure date-based assertions remain valid.
-
 Verifies that the cleaned data meets the project requirements: geographic scope (Hauts-de-France),
 time range (less than 1 year), data quality (no duplicated uid, no HTML tags, correct columns).
 """
 
-import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pandas as pd
@@ -52,6 +48,15 @@ def df():
     return pd.read_parquet(CLEANED_FILE)
 
 
+@pytest.fixture
+def reference_date():
+    """
+    Reference date for time-sensitive assertions.
+    """
+
+    return datetime(2026, 4, 10, tzinfo=timezone.utc)
+
+
 def test_file_exists_and_not_empty(df):
     """
     Cleaned file must exist and contain events.
@@ -72,17 +77,17 @@ def test_all_departments_are_valid(df):
     )
 
 
-def test_all_events_within_one_year(df):
+def test_all_events_within_one_year(df, reference_date):
     """
     All events must have a lastdate_begin within the past year.
     """
 
-    one_year_ago = datetime.now(timezone.utc) - timedelta(days=366)
+    one_year_ago = reference_date - timedelta(days=366)
     dates = pd.to_datetime(df["lastdate_end"], utc=True)
     too_old = df[dates < one_year_ago]
 
     assert len(too_old) == 0, (
-        f"{len(too_old)} events are older than one year"
+        f"{len(too_old)} events are older than one year from {reference_date.date()}"
     )
 
 
