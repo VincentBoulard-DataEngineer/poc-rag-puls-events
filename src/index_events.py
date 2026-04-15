@@ -99,7 +99,7 @@ def build_page_content(row):
 
 def build_metadata(row):
     """
-    Build  metadata from a row.
+    Build metadata from a row.
 
     Args:
         row (pd.Series): A row from the cleaned DataFrame.
@@ -139,7 +139,6 @@ def build_documents(df):
         documents.append(Document(page_content=content, metadata=metadata))
 
     return documents
-
 
 
 def chunk_documents(documents):
