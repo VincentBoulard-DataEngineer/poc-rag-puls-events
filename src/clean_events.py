@@ -7,6 +7,7 @@ extracts French labels from JSON fields, flattens coordinates and saves the resu
 
 import json
 import logging
+import unicodedata
 from pathlib import Path
 
 import pandas as pd
@@ -52,6 +53,9 @@ COLUMNS_METADATA = [
 
 # All columns to keep
 COLUMNS_KEEP = list(dict.fromkeys(COLUMNS_CONTENT + COLUMNS_METADATA))
+
+# List of valid departments in Hauts-de-France
+DEPARTMENTS = {"aisne", "nord", "oise", "pas-de-calais", "somme"}
 
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 logging.basicConfig(
@@ -123,6 +127,51 @@ def extract_coordinate(coords, key):
     return None
 
 
+def infer_category(row):
+    """
+    Infer event category based on keywords in title and description.
+
+    Args:
+        row (pd.Series): Event row.
+
+    Returns:
+        str: "cultural" or "non_cultural".
+    """
+
+    title = str(row.get("title_fr", "")).lower()
+    description = str(row.get("longdescription_fr", "")).lower()
+    text = title + " " + description
+
+    # Exclude events that mention non-cultural keywords
+    non_cultural_keywords = ["emploi", "formation", "recrutement", "intérim", "France Travail"]
+
+    if any(kw in text for kw in non_cultural_keywords):
+        return "non_cultural"
+
+    return "cultural"
+
+
+def normalize_text(text):
+    """
+    Normalize text by lowering case and removing accents.
+
+    Args:
+        text (str | None): Raw text to normalize.
+
+    Returns:
+        str | None: Normalized text, or None if input is null.
+    """
+
+    if pd.isna(text):
+        return None
+
+    text = str(text).strip().lower()
+    text = unicodedata.normalize("NFD", text)
+    text = "".join(c for c in text if unicodedata.category(c) != "Mn")
+
+    return text
+
+
 def load_raw_data():
     """
     Load raw events from JSONL file.
@@ -150,6 +199,7 @@ def clean(df):
     Returns:
         pd.DataFrame: Cleaned event data.
     """
+
     initial_count_columns = len(df.columns)
     initial_count_lines = len(df)
 
@@ -177,6 +227,20 @@ def clean(df):
     # Flatten location_coordinates into latitude and longitude
     df["latitude"] = df["location_coordinates"].apply(extract_coordinate, key="lat")
     df["longitude"] = df["location_coordinates"].apply(extract_coordinate, key="lon")
+
+    # Infer and filter categories
+    df["category"] = df.apply(infer_category, axis=1)
+    before_filter = len(df)
+    df = df[df["category"] != "non_cultural"]
+    filtered_out = before_filter - len(df)
+    logger.info("Filtered out %d non-cultural events, kept %d cultural events", filtered_out, len(df))
+
+    # Normalize city and department names
+    df["location_city"] = df["location_city"].apply(normalize_text)
+    df["location_department"] = df["location_department"].apply(normalize_text)
+
+    # Filter to keep only events in Hauts-de-France
+    df = df[df["location_department"].isin(DEPARTMENTS)]
 
     return df
 
