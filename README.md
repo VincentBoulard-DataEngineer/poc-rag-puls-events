@@ -47,7 +47,7 @@ chatbot.py            # Streamlit chatbot (RAG pipeline)
 
 ```bash
 # Clone the repository
-git clone <repo-url>
+git clone https://github.com/VincentBoulard-DataEngineer/poc-rag-puls-events.git
 cd poc_rag
 
 # Create virtual environment and install dependencies
