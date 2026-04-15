@@ -6,17 +6,19 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "beautifulsoup4>=4.14.3",
+    "datasets>=4.8.4",
     "faiss-cpu>=1.13.2",
     "langchain>=1.2.14",
     "langchain-community>=0.4.1",
     "langchain-mistralai>=1.1.2",
     "langchain-text-splitters>=1.1.1",
-    "mistralai>=2.2.0",
     "pandas>=3.0.2",
     "pyarrow>=23.0.1",
     "pytest>=9.0.2",
     "python-dotenv>=1.2.2",
+    "ragas>=0.4.3",
     "requests>=2.33.1",
+    "streamlit>=1.56.0",
     "tqdm>=4.67.3",
 ]
 [tool.pylint.format]
