@@ -23,8 +23,7 @@ from tqdm import tqdm
 
 URL_API = "https://public.opendatasoft.com/api/explore/v2.1/catalog/datasets/evenements-publics-openagenda/records"
 
-REGION = "Hauts-de-France"
-DEPARTMENTS = ["Aisne", "Nord", "Oise", "Pas-de-Calais", "Somme"]
+REGION_SEARCH = 'search(location_region, "haut france")'
 
 # Max past year events
 DATE_MIN = (datetime.now() - timedelta(days=365)).strftime("%Y-%m-%d")
@@ -88,7 +87,7 @@ def get_max_event_date():
              one-day margin added to ensure the event is included.
     """
 
-    where = f"lower(location_region) = '{REGION.lower()}' AND lastdate_begin >= '{DATE_MIN}'"
+    where = f'{REGION_SEARCH} AND lastdate_begin >= \'{DATE_MIN}\''
     params = {
         "limit": 1,
         "where": where,
@@ -197,12 +196,11 @@ def split_date_range_n(date_start, date_end, n):
     return boundaries
 
 
-def build_where(department, date_start, date_end):
+def build_where(date_start, date_end):
     """
     Build a WHERE clause for a given department and date range.
 
     Args:
-        department (str): Department name.
         date_start (str): Start date (inclusive) in YYYY-MM-DD format.
         date_end (str): End date (exclusive) in YYYY-MM-DD format.
 
@@ -211,14 +209,13 @@ def build_where(department, date_start, date_end):
     """
 
     return (
-        f"lower(location_region) = '{REGION.lower()}' AND lower(location_department) = '{department.lower()}' "
-        f"AND lastdate_begin >= '{date_start}' AND lastdate_begin < '{date_end}'"
+        f"{REGION_SEARCH} AND lastdate_begin >= '{date_start}' AND lastdate_begin < '{date_end}'"
     )
 
 
-def fetch_department(department, date_start, date_end, output_file):
+def fetch_date_range(date_start, date_end, output_file):
     """
-    Fetch all events for a department, splitting by date when needed.
+    Fetch all events for a period, splitting by date when needed.
 
     If the total count exceeds the API pagination limit (10000), the date
     range is split into N sub-ranges proportional to the volume, and each
@@ -226,7 +223,6 @@ def fetch_department(department, date_start, date_end, output_file):
     Recursion handles the case where a sub-range still exceeds the limit.
 
     Args:
-        department (str): Department name.
         date_start (str): Start date (inclusive) in YYYY-MM-DD format.
         date_end (str): End date (exclusive) in YYYY-MM-DD format.
         output_file (file): Open file handle for writing JSON Lines.
@@ -235,9 +231,9 @@ def fetch_department(department, date_start, date_end, output_file):
         int: Number of events written.
     """
 
-    where = build_where(department, date_start, date_end)
+    where = build_where(date_start, date_end)
     total = get_total_count(where)
-    label = f"{department} [{date_start} -> {date_end}]"
+    label = f"[{date_start} -> {date_end}]"
 
     if total == 0:
         logger.info("%s: no events found", label)
@@ -258,16 +254,15 @@ def fetch_department(department, date_start, date_end, output_file):
 
     count = 0
     for i in range(len(breakpoints) - 1):
-        count += fetch_department(department, breakpoints[i], breakpoints[i + 1], output_file)
+        count += fetch_date_range(breakpoints[i], breakpoints[i + 1], output_file)
 
     return count
 
 
 def fetch_all_events(output_file):
     """
-    Fetch events from the past year and upcoming.
+    Fetches events over the full date range.
 
-    Iterates over each valid department.
     Events are written to disk as they are fetched.
 
     Args:
@@ -279,23 +274,16 @@ def fetch_all_events(output_file):
 
     end_date = get_max_event_date()
     logger.info("Latest event date detected: %s", end_date)
-    total_count = 0
 
-    for dept in DEPARTMENTS:
-        count = fetch_department(dept, DATE_MIN, end_date, output_file)
-        total_count += count
-        logger.info(
-            "%s: fetched %d events (total so far: %d)",
-            dept, count, total_count,
-        )
+    count = fetch_date_range(DATE_MIN, end_date, output_file)
 
-    return total_count
+    return count
 
 
 def main():
     """Fetch events and save to JSON Lines."""
 
-    logger.info("Starting events fetching for region %s", REGION)
+    logger.info("Starting events fetching process")
     logger.info("Date filter: lastdate_begin >= %s", DATE_MIN)
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
