@@ -54,10 +54,10 @@ def reference_date():
     Reference date for time-sensitive assertions.
     """
 
-    return datetime(2026, 4, 10, tzinfo=timezone.utc)
+    return datetime(2026, 4, 14, tzinfo=timezone.utc)
 
 
-def test_file_exists_and_not_empty(df):
+def test_file_exists_and_not_empty(df): # pylint: disable=redefined-outer-name
     """
     Cleaned file must exist and contain events.
     """
@@ -65,7 +65,7 @@ def test_file_exists_and_not_empty(df):
     assert len(df) > 0, "Cleaned file is empty"
 
 
-def test_all_departments_are_valid(df):
+def test_all_departments_are_valid(df): # pylint: disable=redefined-outer-name
     """
     All events must belong to a Hauts-de-France department.
     """
@@ -77,7 +77,7 @@ def test_all_departments_are_valid(df):
     )
 
 
-def test_all_events_within_one_year(df, reference_date):
+def test_all_events_within_one_year(df, reference_date): # pylint: disable=redefined-outer-name
     """
     All events must have a lastdate_begin within the past year.
     """
@@ -91,7 +91,7 @@ def test_all_events_within_one_year(df, reference_date):
     )
 
 
-def test_no_duplicate_uids(df):
+def test_no_duplicate_uids(df): # pylint: disable=redefined-outer-name
     """
     All uid values must be unique.
     """
@@ -99,7 +99,7 @@ def test_no_duplicate_uids(df):
     assert df["uid"].is_unique, "Duplicate uids found"
 
 
-def test_no_html_tags_in_longdescription(df):
+def test_no_html_tags_in_longdescription(df): # pylint: disable=redefined-outer-name
     """
     longdescription_fr must not contain HTML tags.
     """
@@ -111,7 +111,7 @@ def test_no_html_tags_in_longdescription(df):
             assert len(tags) == 0, f"HTML found: {desc[:100]}"
 
 
-def test_expected_columns_present(df):
+def test_expected_columns_present(df): # pylint: disable=redefined-outer-name
     """
     All expected columns must be present in each event.
     """
@@ -120,7 +120,7 @@ def test_expected_columns_present(df):
     assert not missing, f"Missing columns: {missing}"
 
 
-def test_status_is_plain_string(df):
+def test_status_is_plain_string(df): # pylint: disable=redefined-outer-name
     """
     status must be a plain French label, not JSON.
     """
@@ -129,7 +129,7 @@ def test_status_is_plain_string(df):
         assert not status.startswith("{"), f"status is still JSON: {status}"
 
 
-def test_attendancemode_is_plain_string(df):
+def test_attendancemode_is_plain_string(df): # pylint: disable=redefined-outer-name
     """
     attendancemode must be a plain French label, not JSON.
     """

@@ -14,14 +14,18 @@ def test_imports():
         "langchain",
         "langchain_community",
         "langchain_mistralai",
+        "langchain_core",
         "langchain_text_splitters",
         "faiss",
-        "mistralai",
         "pandas",
         "requests",
         "dotenv",
         "pytest",
         "tqdm",
+        "streamlit",
+        "bs4",
+        "ragas",
+        "openai",
     ]
 
     results = []

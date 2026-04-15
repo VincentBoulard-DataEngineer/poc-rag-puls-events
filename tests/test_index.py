@@ -29,14 +29,14 @@ def vector_store():
         allow_dangerous_deserialization=True
     )
 
-def test_index_exists(vector_store):
+def test_index_exists(vector_store): # pylint: disable=redefined-outer-name
     """
     Verify FAISS index is not empty.
     """
 
     assert vector_store.index.ntotal > 0
 
-def test_similarity_search_returns_results(vector_store):
+def test_similarity_search_returns_results(vector_store): # pylint: disable=redefined-outer-name
     """
     Verify search returns results.
     """
@@ -44,7 +44,7 @@ def test_similarity_search_returns_results(vector_store):
     results = vector_store.similarity_search("théâtre lille", k=5)
     assert len(results) > 0
 
-def test_search_results_have_metadata(vector_store):
+def test_search_results_have_metadata(vector_store): # pylint: disable=redefined-outer-name
     """
     Verify search results contain all required metadata fields.
     """
@@ -69,7 +69,7 @@ def test_search_results_have_metadata(vector_store):
         for field in required_fields:
             assert field in doc.metadata, f"Result {i} missing '{field}' in metadata"
 
-def test_search_results_have_page_content(vector_store):
+def test_search_results_have_page_content(vector_store): # pylint: disable=redefined-outer-name
     """
     Verify each search result contains non-empty page_content.
     """
