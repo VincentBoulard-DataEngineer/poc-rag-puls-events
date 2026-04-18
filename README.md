@@ -97,10 +97,35 @@ uv run pytest tests/test_data.py -v
 
 # Validate FAISS index (non-empty, search, metadata)
 uv run pytest tests/test_index.py -v
-
-# Run RAGAS evaluation on 10 annotated Q&A pairs
-uv run python tests/test_ragas.py
 ```
+
+---
+
+## RAGAS evaluation
+
+```bash
+# Run with default parameters
+uv run python tests/test_ragas.py
+ 
+# Run with custom parameters
+uv run python tests/test_ragas.py --model mistral-large-latest --k 10 --max-context 10500
+ 
+# Use mistral-small for the pipeline, mistral-large as RAGAS judge
+uv run python tests/test_ragas.py --model mistral-small-latest --ragas-model mistral-large-latest
+```
+ 
+Available arguments:
+ 
+| Argument | Default | Description |
+| --- | --- | --- |
+| `--model` | `mistral-large-latest` | LLM for filter extraction and generation |
+| `--temperature` | `0.2` | Temperature for the generation LLM |
+| `--k` | `5` | Number of FAISS results after metadata filtering |
+| `--fetch-k` | `500` | Number of FAISS candidates explored before filtering |
+| `--max-context` | `6000` | Maximum context length in characters |
+| `--ragas-model` | `mistral-large-latest` | LLM used by RAGAS to score responses |
+ 
+> **Note:** The Mistral free tier has strict rate limits. If you encounter 429 errors, wait a few minutes between runs.
 
 ---
 

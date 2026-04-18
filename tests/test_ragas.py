@@ -16,6 +16,7 @@ Collects question, generated answer, retrieved contexts and ground_truth, then e
 Results are printed as a summary table.
 """
 
+import argparse
 import json
 import locale
 import logging
@@ -41,20 +42,12 @@ load_dotenv()
 
 locale.setlocale(locale.LC_TIME, "fr_FR.UTF-8")
 
-# 1st iteration : mistral-small + k=5 + context 6000 chars
-# CHAT_MODEL = "mistral-small-latest"
-# SEARCH_K = 5
-# MAX_CONTEXT_LENGTH = 6000
-
-# 2nd iteration : mistral-large + k=5 + context 6000 chars
-# CHAT_MODEL = "mistral-large-latest"
-# SEARCH_K = 5
-# MAX_CONTEXT_LENGTH = 6000
-
-# 3rd iteration : mistral-large + k=10 + context 10500 chars
-CHAT_MODEL = "mistral-large-latest"
-SEARCH_K = 10
-MAX_CONTEXT_LENGTH = 10500
+DEFAULT_CHAT_MODEL = "mistral-large-latest"
+DEFAULT_RAGAS_MODEL = "mistral-large-latest"
+DEFAULT_TEMPERATURE = 0.2
+DEFAULT_SEARCH_K = 5
+DEFAULT_FETCH_K = 500
+DEFAULT_MAX_CONTEXT_LENGTH = 6000
 
 INDEX_DIR = Path("data/faiss_index")
 LOG_DIR = Path("data/logs")
@@ -356,7 +349,7 @@ def build_faiss_filter(filters):
     return faiss_filter if faiss_filter else None
 
 
-def search_events(vector_store, filters, question):
+def search_events(vector_store, filters, question, search_k, fetch_k):
     """
     Search FAISS index with semantic search and metadata filtering.
 
@@ -364,6 +357,8 @@ def search_events(vector_store, filters, question):
         vector_store (FAISS): Loaded FAISS vector store.
         filters (dict): Extracted filters.
         question (str): Original user question.
+        search_k (int): Number of results to return after metadata filtering.
+        fetch_k (int): Number of candidates to explore before filtering.
 
     Returns:
         list[Document]: Retrieved documents.
@@ -372,19 +367,20 @@ def search_events(vector_store, filters, question):
     query = filters.get("event") or question
     faiss_filter = build_faiss_filter(filters)
     results = vector_store.similarity_search(
-        query, k=SEARCH_K, filter=faiss_filter, fetch_k=500
+        query, k=search_k, filter=faiss_filter, fetch_k=fetch_k
     )
     logger.info("FAISS returned %d results", len(results))
 
     return results
 
 
-def regroup_chunks(results):
+def regroup_chunks(results, max_context_length):
     """
     Regroup search result chunks by event uid, with context length limit.
 
     Args:
         results (list[Document]): FAISS search results.
+        max_context_length (int): Maximum total context length in characters.
 
     Returns:
         tuple[str, list[str]]: Context string and list of raw chunk texts.
@@ -398,7 +394,7 @@ def regroup_chunks(results):
         uid = doc.metadata.get("uid")
         chunk_length = len(doc.page_content)
 
-        if total_length + chunk_length > MAX_CONTEXT_LENGTH:
+        if total_length + chunk_length > max_context_length:
             break
 
         if uid not in events:
@@ -449,7 +445,7 @@ def generate_response(llm, question, context):
     return response.content
 
 
-def run_pipeline(llm_filter, llm_gen, vector_store, question):
+def run_pipeline(llm_filter, llm_gen, vector_store, question, search_k, fetch_k, max_context_length):
     """
     Run the full RAG pipeline for a single question.
 
@@ -458,6 +454,9 @@ def run_pipeline(llm_filter, llm_gen, vector_store, question):
         llm_gen (ChatMistralAI): LLM for response generation.
         vector_store (FAISS): Loaded FAISS vector store.
         question (str): User question.
+        search_k (int): Number of FAISS results to return after metadata filtering.
+        fetch_k (int): Number of FAISS candidates to explore before filtering.
+        max_context_length (int): Maximum context length in characters.
 
     Returns:
         tuple[str, list[str]]: Generated answer and list of retrieved context chunks.
@@ -467,14 +466,14 @@ def run_pipeline(llm_filter, llm_gen, vector_store, question):
     filters = apply_default_date_filter(filters)
     filters = normalize_date_filters(filters)
 
-    results = search_events(vector_store, filters, question)
-    context, raw_chunks = regroup_chunks(results)
+    results = search_events(vector_store, filters, question, search_k, fetch_k)
+    context, raw_chunks = regroup_chunks(results, max_context_length)
     answer = generate_response(llm_gen, question, context)
 
     return answer, raw_chunks
 
 
-def run_all_questions(llm_filter, llm_gen, vector_store):
+def run_all_questions(llm_filter, llm_gen, vector_store, search_k, fetch_k, max_context_length):
     """
     Run the RAG pipeline on all annotated questions.
 
@@ -482,6 +481,9 @@ def run_all_questions(llm_filter, llm_gen, vector_store):
         llm_filter (ChatMistralAI): LLM for filter extraction.
         llm_gen (ChatMistralAI): LLM for response generation.
         vector_store (FAISS): Loaded FAISS vector store.
+        search_k (int): Number of FAISS results to return after metadata filtering.
+        fetch_k (int): Number of FAISS candidates to explore before filtering.
+        max_context_length (int): Maximum context length in characters.
 
     Returns:
         tuple[list, list, list, list]: questions, answers, contexts, ground_truths.
@@ -496,7 +498,14 @@ def run_all_questions(llm_filter, llm_gen, vector_store):
         ground_truth = sample["ground_truth"]
         logger.info("[%d/%d] %s", i + 1, len(ANNOTATED_DATASET), question)
 
-        answer, raw_chunks = run_pipeline(llm_filter, llm_gen, vector_store, question)
+        answer, raw_chunks = run_pipeline(
+            llm_filter,
+            llm_gen,
+            vector_store,
+            question,
+            search_k,
+            fetch_k,
+            max_context_length)
 
         questions.append(question)
         answers.append(answer)
@@ -506,9 +515,12 @@ def run_all_questions(llm_filter, llm_gen, vector_store):
     return questions, answers, contexts, ground_truths
 
 
-def build_ragas_metrics():
+def build_ragas_metrics(ragas_model):
     """
     Initialize RAGAS evaluation metrics using Mistral's OpenAI-compatible endpoint.
+ 
+    Args:
+        ragas_model (str): Mistral model name to use as the RAGAS judge LLM.
 
     Returns:
         tuple[Faithfulness, AnswerRelevancy, ContextPrecision, ContextRecall]: Initialized metrics.
@@ -520,7 +532,7 @@ def build_ragas_metrics():
     )
 
     ragas_llm = llm_factory(
-        "mistral-large-latest",
+        ragas_model,
         client=mistral_openai_client,
         max_tokens=4096,
     )
@@ -538,7 +550,7 @@ def build_ragas_metrics():
     )
 
 
-def score_with_ragas(questions, answers, contexts, ground_truths):
+def score_with_ragas(questions, answers, contexts, ground_truths, ragas_model):
     """
     Score all questions with RAGAS metrics.
 
@@ -547,13 +559,14 @@ def score_with_ragas(questions, answers, contexts, ground_truths):
         answers (list[str]): Generated answers.
         contexts (list[list[str]]): Retrieved context chunks per question.
         ground_truths (list[str]): Annotated ground truth answers.
+        ragas_model (str): Mistral model used by RAGAS to score responses.
 
     Returns:
         pd.DataFrame: Scores per question and per metric.
     """
 
     faithfulness_metric, answer_relevancy_metric, context_precision_metric, context_recall_metric = (
-        build_ragas_metrics()
+        build_ragas_metrics(ragas_model)
     )
 
     rows = []
@@ -650,7 +663,56 @@ def print_results(df):
 def main():
     """
     Run RAGAS evaluation on the annotated test dataset.
+
+    CLI arguments allow testing different pipeline configurations without modifying the script.
     """
+
+    parser = argparse.ArgumentParser(description="RAGAS evaluation of the RAG pipeline")
+
+    parser.add_argument(
+        "--model",
+        dest = "chat_model",
+        default = DEFAULT_CHAT_MODEL,
+        choices = ["mistral-large-latest", "mistral-small-latest"],
+        help = f"LLM for filter extraction and generation (default: {DEFAULT_CHAT_MODEL})",
+    )
+    parser.add_argument(
+        "--temperature",
+        dest = "temperature",
+        type = float,
+        default = DEFAULT_TEMPERATURE,
+        help = f"Temperature for the generation LLM (default: {DEFAULT_TEMPERATURE})",
+    )
+    parser.add_argument(
+        "--k",
+        dest = "search_k",
+        type = int,
+        default = DEFAULT_SEARCH_K,
+        help = f"Number of FAISS results after metadata filtering (default: {DEFAULT_SEARCH_K})",
+    )
+    parser.add_argument(
+        "--fetch-k",
+        dest = "fetch_k",
+        type = int,
+        default = DEFAULT_FETCH_K,
+        help = f"Number of FAISS candidates explored before filtering (default: {DEFAULT_FETCH_K})",
+    )
+    parser.add_argument(
+        "--max-context",
+        dest = "max_context_length",
+        type = int,
+        default = DEFAULT_MAX_CONTEXT_LENGTH,
+        help = f"Maximum context length in characters sent to the LLM (default: {DEFAULT_MAX_CONTEXT_LENGTH})",
+    )
+    parser.add_argument(
+        "--ragas-model",
+        dest = "ragas_model",
+        default = DEFAULT_RAGAS_MODEL,
+        choices = ["mistral-large-latest", "mistral-small-latest"],
+        help = f"LLM used by RAGAS to score responses (default: {DEFAULT_RAGAS_MODEL})",
+    )
+
+    args = parser.parse_args()
 
     if not os.getenv("MISTRAL_API_KEY"):
         raise EnvironmentError("MISTRAL_API_KEY not found in environment.")
@@ -662,25 +724,36 @@ def main():
     )
 
     llm_filter = ChatMistralAI(
-        model=CHAT_MODEL,
-        api_key=os.getenv("MISTRAL_API_KEY"),
-        temperature=0,
-        max_tokens=200,
+        model = args.chat_model,
+        api_key = os.getenv("MISTRAL_API_KEY"),
+        temperature = 0,
+        max_tokens = 200,
     )
 
     llm_gen = ChatMistralAI(
-        model=CHAT_MODEL,
-        api_key=os.getenv("MISTRAL_API_KEY"),
-        temperature=0.2,
-        max_tokens=1000,
+        model = args.chat_model,
+        api_key = os.getenv("MISTRAL_API_KEY"),
+        temperature = args.temperature,
+        max_tokens = 1000,
     )
 
     questions, answers, contexts, ground_truths = run_all_questions(
-        llm_filter, llm_gen, vector_store
+        llm_filter,
+        llm_gen,
+        vector_store,
+        args.search_k,
+        args.fetch_k,
+        args.max_context_length
     )
 
     logger.info("Running RAGAS evaluation...")
-    df = score_with_ragas(questions, answers, contexts, ground_truths)
+    df = score_with_ragas(
+        questions,
+        answers,
+        contexts,
+        ground_truths,
+        args.ragas_model
+    )
 
     print_results(df)
 
