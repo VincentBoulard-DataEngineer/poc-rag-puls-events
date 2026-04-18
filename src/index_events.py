@@ -5,6 +5,7 @@ Loads cleaned events from Parquet, splits them into chunks using RecursiveCharac
 generates embeddings with Mistral AI, and builds a FAISS vector index for semantic search.
 """
 
+import argparse
 import sys
 import logging
 import os
@@ -26,8 +27,8 @@ INPUT_FILE = Path("data/processed/events_cleaned.parquet")
 OUTPUT_DIR = Path("data/faiss_index")
 LOG_DIR = Path("data/logs")
 
-CHUNK_SIZE = 1000
-CHUNK_OVERLAP = 200
+DEFAULT_CHUNK_SIZE = 1000
+DEFAULT_CHUNK_OVERLAP = 200
 
 EMBEDDING_MODEL = "mistral-embed"
 
@@ -141,7 +142,7 @@ def build_documents(df):
     return documents
 
 
-def chunk_documents(documents):
+def chunk_documents(documents, chunk_size, chunk_overlap):
     """
     Split documents into chunks.
 
@@ -154,8 +155,8 @@ def chunk_documents(documents):
         list[Document]: List of chunked Documents.
     """
     splitter = RecursiveCharacterTextSplitter(
-        chunk_size = CHUNK_SIZE,
-        chunk_overlap = CHUNK_OVERLAP,
+        chunk_size = chunk_size,
+        chunk_overlap = chunk_overlap,
     )
 
     return splitter.split_documents(documents)
@@ -163,6 +164,25 @@ def chunk_documents(documents):
 
 def main():
     """Build FAISS index from cleaned event data."""
+
+    parser = argparse.ArgumentParser(description="Build FAISS index from cleaned event data")
+
+    parser.add_argument(
+        "--chunk-size",
+        dest="chunk_size",
+        type=int,
+        default=DEFAULT_CHUNK_SIZE,
+        help=f"Maximum number of characters per chunk (default: {DEFAULT_CHUNK_SIZE})",
+    )
+    parser.add_argument(
+        "--chunk-overlap",
+        dest="chunk_overlap",
+        type=int,
+        default=DEFAULT_CHUNK_OVERLAP,
+        help=f"Number of overlapping characters between consecutive chunks (default: {DEFAULT_CHUNK_OVERLAP})",
+    )
+
+    args = parser.parse_args()
 
     if not os.getenv("MISTRAL_API_KEY"):
         logger.error("MISTRAL_API_KEY not found in environment")
@@ -176,8 +196,8 @@ def main():
     documents = build_documents(df)
     logger.info("Built %d documents", len(documents))
 
-    logger.info("Chunking (chunk_size=%d, overlap=%d)", CHUNK_SIZE, CHUNK_OVERLAP)
-    chunks = chunk_documents(documents)
+    logger.info("Chunking (chunk_size=%d, overlap=%d)", args.chunk_size, args.chunk_overlap)
+    chunks = chunk_documents(documents, args.chunk_size, args.chunk_overlap)
     logger.info("Created %d chunks from %d documents", len(chunks), len(documents))
 
     logger.info("Initializing Mistral embeddings (model=%s)", EMBEDDING_MODEL)
