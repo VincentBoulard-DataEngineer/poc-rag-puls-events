@@ -113,9 +113,9 @@ uv run python tests/test_ragas.py --model mistral-large-latest --k 10 --max-cont
 # Use mistral-small for the pipeline, mistral-large as RAGAS judge
 uv run python tests/test_ragas.py --model mistral-small-latest --ragas-model mistral-large-latest
 ```
- 
+
 Available arguments:
- 
+
 | Argument | Default | Description |
 | --- | --- | --- |
 | `--model` | `mistral-large-latest` | LLM for filter extraction and generation |
@@ -124,7 +124,7 @@ Available arguments:
 | `--fetch-k` | `500` | Number of FAISS candidates explored before filtering |
 | `--max-context` | `6000` | Maximum context length in characters |
 | `--ragas-model` | `mistral-large-latest` | LLM used by RAGAS to score responses |
- 
+
 > **Note:** The Mistral free tier has strict rate limits. If you encounter 429 errors, wait a few minutes between runs.
 
 ---
